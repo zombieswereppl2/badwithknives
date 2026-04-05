@@ -1,0 +1,1063 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Chat">
+<title>Chat</title>
+<style>
+  :root {
+    --bg: #0a0a0a;
+    --surface: #141414;
+    --surface2: #1e1e1e;
+    --border: #2a2a2a;
+    --accent: #7c6aff;
+    --accent2: #a594ff;
+    --text: #f0f0f0;
+    --text2: #888;
+    --text3: #555;
+    --user-bubble: #7c6aff;
+    --ai-bubble: #1e1e1e;
+    --danger: #ff4f4f;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --radius: 18px;
+    --font: 'SF Pro Text', -apple-system, system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--font); overflow: hidden; }
+
+/* ── Layout ── */
+#app { display: flex; flex-direction: column; height: 100dvh; }
+
+/* ── Header ── */
+#header {
+display: flex; align-items: center; justify-content: space-between;
+padding: calc(var(–safe-top) + 12px) 16px 12px;
+background: var(–bg);
+border-bottom: 1px solid var(–border);
+gap: 10px;
+flex-shrink: 0;
+}
+#header-left { display: flex; align-items: center; gap: 8px; }
+#sidebar-btn, #new-btn, #settings-btn {
+background: none; border: none; color: var(–text2); cursor: pointer;
+padding: 6px; border-radius: 10px; display: flex; align-items: center; justify-content: center;
+transition: color 0.15s, background 0.15s;
+}
+#sidebar-btn:active, #new-btn:active, #settings-btn:active { background: var(–surface2); color: var(–text); }
+#chat-title {
+font-size: 15px; font-weight: 600; color: var(–text);
+max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#model-pill {
+font-size: 11px; color: var(–accent2); background: rgba(124,106,255,0.12);
+border-radius: 20px; padding: 2px 8px; white-space: nowrap; cursor: pointer;
+border: 1px solid rgba(124,106,255,0.2);
+}
+
+/* ── Sidebar ── */
+#sidebar-overlay {
+position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+z-index: 100; opacity: 0; pointer-events: none; transition: opacity 0.2s;
+}
+#sidebar-overlay.open { opacity: 1; pointer-events: all; }
+#sidebar {
+position: fixed; left: 0; top: 0; bottom: 0; width: 80vw; max-width: 300px;
+background: var(–surface); z-index: 101;
+transform: translateX(-100%); transition: transform 0.25s cubic-bezier(0.4,0,0.2,1);
+display: flex; flex-direction: column;
+padding-top: calc(var(–safe-top) + 0px);
+}
+#sidebar.open { transform: translateX(0); }
+#sidebar-header {
+display: flex; align-items: center; justify-content: space-between;
+padding: 16px; border-bottom: 1px solid var(–border);
+}
+#sidebar-header span { font-size: 16px; font-weight: 700; }
+#sidebar-close { background: none; border: none; color: var(–text2); cursor: pointer; padding: 4px; }
+#convo-list { flex: 1; overflow-y: auto; padding: 8px; }
+.convo-item {
+display: flex; align-items: center; justify-content: space-between;
+padding: 10px 12px; border-radius: 12px; cursor: pointer; margin-bottom: 2px;
+transition: background 0.15s;
+}
+.convo-item:hover, .convo-item.active { background: var(–surface2); }
+.convo-item-text { flex: 1; min-width: 0; }
+.convo-item-title { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.convo-item-meta { font-size: 11px; color: var(–text2); margin-top: 2px; }
+.convo-delete {
+background: none; border: none; color: var(–text3); cursor: pointer;
+padding: 4px 6px; border-radius: 8px; font-size: 14px; flex-shrink: 0;
+transition: color 0.15s;
+}
+.convo-delete:active { color: var(–danger); }
+#sidebar-footer { padding: 12px; border-top: 1px solid var(–border); }
+#import-btn {
+width: 100%; padding: 10px; background: var(–surface2); border: 1px solid var(–border);
+border-radius: 12px; color: var(–text2); font-size: 13px; cursor: pointer;
+display: flex; align-items: center; justify-content: center; gap: 6px;
+transition: background 0.15s, color 0.15s;
+}
+#import-btn:active { background: var(–border); color: var(–text); }
+
+/* ── Messages ── */
+#messages {
+flex: 1; overflow-y: auto; padding: 16px 12px;
+display: flex; flex-direction: column; gap: 8px;
+scroll-behavior: smooth;
+}
+.msg { display: flex; flex-direction: column; max-width: 82%; animation: fadeUp 0.2s ease; }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+.msg.user { align-self: flex-end; align-items: flex-end; }
+.msg.assistant { align-self: flex-start; align-items: flex-start; }
+.msg.system-msg { align-self: center; align-items: center; max-width: 90%; }
+.bubble {
+padding: 10px 14px; border-radius: var(–radius); font-size: 15px; line-height: 1.5;
+word-break: break-word; white-space: pre-wrap;
+}
+.msg.user .bubble { background: var(–user-bubble); color: #fff; border-bottom-right-radius: 4px; }
+.msg.assistant .bubble { background: var(–ai-bubble); color: var(–text); border-bottom-left-radius: 4px; border: 1px solid var(–border); }
+.msg.system-msg .bubble { background: transparent; color: var(–text3); font-size: 12px; text-align: center; border: none; padding: 4px 8px; }
+.msg-meta { font-size: 11px; color: var(–text3); margin-top: 3px; padding: 0 4px; }
+.typing-indicator { display: flex; gap: 4px; align-items: center; padding: 12px 14px; }
+.typing-indicator span {
+width: 7px; height: 7px; border-radius: 50%; background: var(–text3);
+animation: bounce 1.2s infinite;
+}
+.typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
+.typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes bounce { 0%,60%,100% { transform: translateY(0); } 30% { transform: translateY(-6px); } }
+#empty-state {
+flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+gap: 8px; color: var(–text3); text-align: center; padding: 32px;
+}
+#empty-state svg { opacity: 0.3; }
+#empty-state p { font-size: 15px; font-weight: 500; color: var(–text2); }
+#empty-state small { font-size: 13px; }
+
+/* ── Input bar ── */
+#input-bar {
+display: flex; align-items: flex-end; gap: 8px;
+padding: 10px 12px calc(var(–safe-bottom) + 10px);
+background: var(–bg); border-top: 1px solid var(–border); flex-shrink: 0;
+}
+#msg-input {
+flex: 1; background: var(–surface); border: 1px solid var(–border);
+border-radius: 22px; padding: 10px 16px; color: var(–text); font-size: 15px;
+font-family: var(–font); resize: none; outline: none; max-height: 120px;
+line-height: 1.4; transition: border-color 0.15s;
+}
+#msg-input:focus { border-color: var(–accent); }
+#msg-input::placeholder { color: var(–text3); }
+#send-btn {
+width: 38px; height: 38px; border-radius: 50%; background: var(–accent);
+border: none; cursor: pointer; display: flex; align-items: center; justify-content: center;
+flex-shrink: 0; transition: background 0.15s, transform 0.1s; color: white;
+}
+#send-btn:active { transform: scale(0.92); }
+#send-btn:disabled { background: var(–surface2); cursor: default; }
+#send-btn:disabled svg { opacity: 0.4; }
+
+/* ── Settings Sheet ── */
+.sheet-overlay {
+position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+z-index: 200; display: none; align-items: flex-end;
+}
+.sheet-overlay.open { display: flex; }
+.sheet {
+width: 100%; background: var(–surface); border-radius: 20px 20px 0 0;
+padding: 0 0 calc(var(–safe-bottom) + 16px);
+max-height: 92dvh; display: flex; flex-direction: column;
+animation: slideUp 0.28s cubic-bezier(0.4,0,0.2,1);
+}
+@keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+.sheet-handle { width: 36px; height: 4px; background: var(–border); border-radius: 2px; margin: 12px auto 0; flex-shrink: 0; }
+.sheet-header {
+display: flex; align-items: center; justify-content: space-between;
+padding: 16px 20px 12px; flex-shrink: 0;
+}
+.sheet-header h2 { font-size: 17px; font-weight: 700; }
+.sheet-close { background: none; border: none; color: var(–text2); cursor: pointer; font-size: 15px; padding: 4px 8px; border-radius: 8px; }
+.sheet-body { overflow-y: auto; padding: 0 16px; flex: 1; }
+
+/* Settings sections */
+.section-label { font-size: 12px; font-weight: 600; color: var(–text2); text-transform: uppercase; letter-spacing: 0.06em; padding: 16px 4px 6px; }
+.card { background: var(–surface2); border-radius: 14px; overflow: hidden; margin-bottom: 4px; }
+.row {
+display: flex; align-items: center; gap: 12px;
+padding: 13px 14px; border-bottom: 1px solid var(–border);
+}
+.row:last-child { border-bottom: none; }
+.row-label { font-size: 15px; flex: 1; }
+.row-value { font-size: 14px; color: var(–text2); }
+.row input[type=text], .row input[type=password] {
+flex: 1; background: none; border: none; color: var(–text); font-size: 15px;
+outline: none; font-family: var(–font); min-width: 0;
+}
+.row input::placeholder { color: var(–text3); }
+.row select {
+background: none; border: none; color: var(–accent2); font-size: 14px;
+outline: none; cursor: pointer; font-family: var(–font);
+-webkit-appearance: none; text-align: right;
+}
+.row select option { background: var(–surface2); color: var(–text); }
+.icon-btn {
+background: none; border: none; color: var(–text3); cursor: pointer;
+padding: 4px; border-radius: 6px; display: flex; align-items: center;
+}
+.icon-btn:active { color: var(–text); }
+
+/* Profile cards */
+.profile-card {
+background: var(–surface2); border-radius: 14px; padding: 14px;
+margin-bottom: 8px; border: 1px solid var(–border);
+}
+.profile-card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.profile-name { font-size: 15px; font-weight: 600; }
+.profile-actions { display: flex; gap: 6px; }
+.profile-tag { font-size: 11px; background: rgba(124,106,255,0.15); color: var(–accent2); padding: 2px 8px; border-radius: 20px; }
+.profile-detail { font-size: 13px; color: var(–text2); margin-top: 4px; display: flex; align-items: center; gap: 6px; }
+.profile-detail span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px; }
+.add-profile-btn {
+width: 100%; padding: 12px; background: transparent; border: 1px dashed var(–border);
+border-radius: 14px; color: var(–accent); font-size: 14px; cursor: pointer;
+font-family: var(–font); transition: background 0.15s;
+}
+.add-profile-btn:active { background: var(–surface2); }
+
+/* Action buttons */
+.action-btn {
+width: 100%; padding: 13px; background: var(–surface2); border: none;
+border-radius: 14px; color: var(–text); font-size: 15px; cursor: pointer;
+font-family: var(–font); margin-bottom: 8px; text-align: left;
+display: flex; align-items: center; gap: 10px;
+transition: background 0.15s;
+}
+.action-btn:active { background: var(–border); }
+.action-btn.danger { color: var(–danger); }
+
+/* Modal */
+#modal-overlay {
+position: fixed; inset: 0; background: rgba(0,0,0,0.8);
+z-index: 300; display: none; align-items: center; justify-content: center; padding: 24px;
+}
+#modal-overlay.open { display: flex; }
+#modal {
+background: var(–surface); border-radius: 18px; padding: 24px;
+width: 100%; max-width: 340px; animation: fadeUp 0.2s ease;
+}
+#modal h3 { font-size: 17px; font-weight: 700; margin-bottom: 16px; }
+.modal-field { margin-bottom: 12px; }
+.modal-field label { font-size: 12px; color: var(–text2); display: block; margin-bottom: 5px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; }
+.modal-field input, .modal-field select, .modal-field textarea {
+width: 100%; background: var(–surface2); border: 1px solid var(–border);
+border-radius: 10px; padding: 10px 12px; color: var(–text); font-size: 15px;
+font-family: var(–font); outline: none; transition: border-color 0.15s;
+}
+.modal-field input:focus, .modal-field select:focus, .modal-field textarea:focus { border-color: var(–accent); }
+.modal-field select option { background: var(–surface2); }
+.modal-field textarea { resize: vertical; min-height: 80px; line-height: 1.4; }
+.modal-btns { display: flex; gap: 8px; margin-top: 20px; }
+.modal-btns button { flex: 1; padding: 12px; border-radius: 12px; font-size: 15px; font-weight: 600; cursor: pointer; font-family: var(–font); border: none; }
+.btn-cancel { background: var(–surface2); color: var(–text2); }
+.btn-save { background: var(–accent); color: white; }
+.btn-cancel:active { background: var(–border); }
+.btn-save:active { filter: brightness(0.9); }
+
+/* Toast */
+#toast {
+position: fixed; bottom: calc(var(–safe-bottom) + 90px); left: 50%; transform: translateX(-50%) translateY(20px);
+background: var(–surface2); border: 1px solid var(–border); color: var(–text);
+padding: 10px 18px; border-radius: 20px; font-size: 14px; z-index: 400;
+opacity: 0; transition: opacity 0.2s, transform 0.2s; pointer-events: none; white-space: nowrap;
+}
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 3px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(–border); border-radius: 2px; }
+</style>
+
+</head>
+<body>
+<div id="app">
+
+  <!-- Header -->
+
+  <div id="header">
+    <div id="header-left">
+      <button id="sidebar-btn" onclick="toggleSidebar()">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+        </svg>
+      </button>
+      <span id="chat-title">New Chat</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <span id="model-pill" onclick="openSettings()">···</span>
+      <button id="new-btn" onclick="newConversation()" title="New chat">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 5v14M5 12h14"/>
+        </svg>
+      </button>
+      <button id="settings-btn" onclick="openSettings()">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Messages -->
+
+  <div id="messages">
+    <div id="empty-state">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+      </svg>
+      <p>No messages yet</p>
+      <small>Choose a profile in Settings to get started</small>
+    </div>
+  </div>
+
+  <!-- Input bar -->
+
+  <div id="input-bar">
+    <textarea id="msg-input" placeholder="Message..." rows="1" onInput="autoResize(this)" onKeydown="handleKey(event)"></textarea>
+    <button id="send-btn" onclick="sendMessage()" disabled>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/>
+      </svg>
+    </button>
+  </div>
+</div>
+
+<!-- Sidebar -->
+
+<div id="sidebar-overlay" onclick="toggleSidebar()"></div>
+<div id="sidebar">
+  <div id="sidebar-header">
+    <span>Chats</span>
+    <button id="sidebar-close" onclick="toggleSidebar()">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+      </svg>
+    </button>
+  </div>
+  <div id="convo-list"></div>
+  <div id="sidebar-footer">
+    <button id="import-btn" onclick="triggerImport()">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+      </svg>
+      Import ChatGPT JSON
+    </button>
+    <input type="file" id="import-input" accept=".json" style="display:none" onchange="importChatGPT(event)">
+  </div>
+</div>
+
+<!-- Settings Sheet -->
+
+<div class="sheet-overlay" id="settings-overlay" onclick="closeSettingsIfOutside(event)">
+  <div class="sheet" id="settings-sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2>Settings</h2>
+      <button class="sheet-close" onclick="closeSettings()">Done</button>
+    </div>
+    <div class="sheet-body" id="settings-body"></div>
+  </div>
+</div>
+
+<!-- Modal -->
+
+<div id="modal-overlay" onclick="closeModalIfOutside(event)">
+  <div id="modal">
+    <h3 id="modal-title">Add Profile</h3>
+    <div id="modal-body"></div>
+    <div class="modal-btns">
+      <button class="btn-cancel" onclick="closeModal()">Cancel</button>
+      <button class="btn-save" onclick="saveModal()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+
+<div id="toast"></div>
+
+<script>
+// ─────────────────────────────────────────────
+// DATA LAYER
+// ─────────────────────────────────────────────
+
+const DB = {
+  get(key, fallback) {
+    try { const v = localStorage.getItem(key); return v !== null ? JSON.parse(v) : fallback; } catch { return fallback; }
+  },
+  set(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch { toast("Storage full"); } },
+};
+
+// Profiles: { id, name, provider, apiKey, model, systemPrompt }
+function getProfiles() { return DB.get("profiles", []); }
+function setProfiles(p) { DB.set("profiles", p); }
+function getActiveProfileId() { return DB.get("activeProfileId", null); }
+function setActiveProfileId(id) { DB.set("activeProfileId", id); }
+function getActiveProfile() {
+  const id = getActiveProfileId();
+  return getProfiles().find(p => p.id === id) || null;
+}
+
+// Conversations: { id, title, profileId, messages: [{role,content,ts}], createdAt, updatedAt }
+function getConversations() { return DB.get("conversations", []); }
+function setConversations(c) { DB.set("conversations", c); }
+function getActiveConvoId() { return DB.get("activeConvoId", null); }
+function setActiveConvoId(id) { DB.set("activeConvoId", id); }
+function getActiveConvo() {
+  const id = getActiveConvoId();
+  return getConversations().find(c => c.id === id) || null;
+}
+
+function saveConvo(convo) {
+  const convos = getConversations().filter(c => c.id !== convo.id);
+  convos.unshift(convo);
+  setConversations(convos);
+}
+
+function deleteConvo(id) {
+  setConversations(getConversations().filter(c => c.id !== id));
+  if (getActiveConvoId() === id) {
+    const remaining = getConversations();
+    setActiveConvoId(remaining.length ? remaining[0].id : null);
+  }
+}
+
+function newConvoObject(title) {
+  return { id: uid(), title, profileId: getActiveProfileId(), messages: [], createdAt: Date.now(), updatedAt: Date.now() };
+}
+
+function uid() { return Math.random().toString(36).slice(2) + Date.now().toString(36); }
+
+// ─────────────────────────────────────────────
+// PROVIDERS CONFIG
+// ─────────────────────────────────────────────
+
+const PROVIDERS = {
+  anthropic: {
+    label: "Anthropic",
+    models: ["claude-opus-4-6", "claude-sonnet-4-6", "claude-haiku-4-5-20251001"],
+    defaultModel: "claude-sonnet-4-6",
+  },
+  openai: {
+    label: "OpenAI",
+    models: ["gpt-4o", "gpt-4o-mini", "gpt-4-turbo", "gpt-3.5-turbo"],
+    defaultModel: "gpt-4o",
+  },
+};
+
+// ─────────────────────────────────────────────
+// API CALLS
+// ─────────────────────────────────────────────
+
+async function callAPI(profile, messages) {
+  if (profile.provider === "anthropic") return callAnthropic(profile, messages);
+  if (profile.provider === "openai") return callOpenAI(profile, messages);
+  throw new Error("Unknown provider: " + profile.provider);
+}
+
+async function callAnthropic(profile, messages) {
+  const filtered = messages.filter(m => m.role !== "system");
+  const body = {
+    model: profile.model,
+    max_tokens: 4096,
+    system: profile.systemPrompt || "You are a helpful assistant.",
+    messages: filtered.map(m => ({ role: m.role, content: m.content })),
+  };
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": profile.apiKey,
+      "anthropic-version": "2023-06-01",
+      "anthropic-dangerous-direct-browser-access": "true",
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error?.message || "Anthropic error " + res.status);
+  return data.content[0].text;
+}
+
+async function callOpenAI(profile, messages) {
+  const all = [
+    { role: "system", content: profile.systemPrompt || "You are a helpful assistant." },
+    ...messages.filter(m => m.role !== "system").map(m => ({ role: m.role, content: m.content })),
+  ];
+  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer " + profile.apiKey,
+    },
+    body: JSON.stringify({ model: profile.model, messages: all }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error?.message || "OpenAI error " + res.status);
+  return data.choices[0].message.content;
+}
+
+// ─────────────────────────────────────────────
+// UI STATE
+// ─────────────────────────────────────────────
+
+let isLoading = false;
+let modalSaveFn = null;
+
+function updateModelPill() {
+  const p = getActiveProfile();
+  document.getElementById("model-pill").textContent = p ? p.model : "No profile";
+}
+
+function updateTitle() {
+  const c = getActiveConvo();
+  document.getElementById("chat-title").textContent = c ? c.title : "New Chat";
+}
+
+// ─────────────────────────────────────────────
+// MESSAGES UI
+// ─────────────────────────────────────────────
+
+function renderMessages() {
+  const el = document.getElementById("messages");
+  const convo = getActiveConvo();
+
+  if (!convo || convo.messages.length === 0) {
+    el.innerHTML = `<div id="empty-state">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+      </svg>
+      <p>${convo ? "Start chatting" : "No profile set"}</p>
+      <small>${convo ? "Type a message below" : "Open Settings to add a profile"}</small>
+    </div>`;
+    return;
+  }
+
+  el.innerHTML = convo.messages.map(m => renderBubble(m)).join("");
+  scrollToBottom();
+}
+
+function renderBubble(m) {
+  const time = new Date(m.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const cls = m.role === "user" ? "user" : m.role === "assistant" ? "assistant" : "system-msg";
+  const escaped = m.content.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  return `<div class="msg ${cls}">
+    <div class="bubble">${escaped}</div>
+    ${m.role !== "system" ? `<div class="msg-meta">${time}</div>` : ""}
+  </div>`;
+}
+
+function appendBubble(m) {
+  const el = document.getElementById("messages");
+  const empty = el.querySelector("#empty-state");
+  if (empty) empty.remove();
+  el.insertAdjacentHTML("beforeend", renderBubble(m));
+  scrollToBottom();
+}
+
+function showTyping() {
+  const el = document.getElementById("messages");
+  el.insertAdjacentHTML("beforeend", `<div class="msg assistant" id="typing-indicator">
+    <div class="bubble typing-indicator"><span></span><span></span><span></span></div>
+  </div>`);
+  scrollToBottom();
+}
+
+function removeTyping() {
+  const t = document.getElementById("typing-indicator");
+  if (t) t.remove();
+}
+
+function scrollToBottom() {
+  const el = document.getElementById("messages");
+  el.scrollTop = el.scrollHeight;
+}
+
+// ─────────────────────────────────────────────
+// SEND MESSAGE
+// ─────────────────────────────────────────────
+
+document.getElementById("msg-input").addEventListener("input", () => {
+  const v = document.getElementById("msg-input").value.trim();
+  document.getElementById("send-btn").disabled = !v || isLoading;
+});
+
+function autoResize(el) {
+  el.style.height = "auto";
+  el.style.height = Math.min(el.scrollHeight, 120) + "px";
+}
+
+function handleKey(e) {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+}
+
+async function sendMessage() {
+  const input = document.getElementById("msg-input");
+  const text = input.value.trim();
+  if (!text || isLoading) return;
+
+  const profile = getActiveProfile();
+  if (!profile) { toast("Add a profile in Settings first"); openSettings(); return; }
+  if (!profile.apiKey) { toast("Add an API key to your profile"); openSettings(); return; }
+
+  // Get or create conversation
+  let convo = getActiveConvo();
+  if (!convo) {
+    convo = newConvoObject(text.slice(0, 40) || "New Chat");
+    setActiveConvoId(convo.id);
+  }
+  if (convo.messages.length === 0) {
+    convo.title = text.slice(0, 40);
+  }
+
+  const userMsg = { role: "user", content: text, ts: Date.now() };
+  convo.messages.push(userMsg);
+  convo.updatedAt = Date.now();
+  saveConvo(convo);
+
+  input.value = "";
+  input.style.height = "auto";
+  document.getElementById("send-btn").disabled = true;
+  appendBubble(userMsg);
+  updateTitle();
+  renderSidebar();
+
+  isLoading = true;
+  showTyping();
+
+  // Context window: last 20 messages
+  const context = convo.messages.slice(-20);
+
+  try {
+    const reply = await callAPI(profile, context);
+    removeTyping();
+    const assistantMsg = { role: "assistant", content: reply, ts: Date.now() };
+    convo.messages.push(assistantMsg);
+    convo.updatedAt = Date.now();
+    saveConvo(convo);
+    appendBubble(assistantMsg);
+    renderSidebar();
+  } catch (err) {
+    removeTyping();
+    const errMsg = { role: "system", content: "Error: " + err.message, ts: Date.now() };
+    convo.messages.push(errMsg);
+    saveConvo(convo);
+    appendBubble(errMsg);
+  }
+
+  isLoading = false;
+  document.getElementById("send-btn").disabled = !input.value.trim();
+}
+
+// ─────────────────────────────────────────────
+// CONVERSATIONS
+// ─────────────────────────────────────────────
+
+function newConversation() {
+  const convo = newConvoObject("New Chat");
+  saveConvo(convo);
+  setActiveConvoId(convo.id);
+  renderMessages();
+  updateTitle();
+  renderSidebar();
+  closeSidebar();
+  document.getElementById("msg-input").focus();
+}
+
+function switchConvo(id) {
+  setActiveConvoId(id);
+  renderMessages();
+  updateTitle();
+  renderSidebar();
+  closeSidebar();
+}
+
+function renderSidebar() {
+  const convos = getConversations();
+  const activeId = getActiveConvoId();
+  const el = document.getElementById("convo-list");
+
+  if (convos.length === 0) {
+    el.innerHTML = `<div style="padding:24px 12px;text-align:center;color:var(--text3);font-size:13px">No conversations yet</div>`;
+    return;
+  }
+
+  el.innerHTML = convos.map(c => {
+    const date = new Date(c.updatedAt).toLocaleDateString([], { month: "short", day: "numeric" });
+    const last = c.messages.filter(m => m.role !== "system").slice(-1)[0];
+    const preview = last ? last.content.slice(0, 35) : "";
+    return `<div class="convo-item ${c.id === activeId ? "active" : ""}" onclick="switchConvo('${c.id}')">
+      <div class="convo-item-text">
+        <div class="convo-item-title">${escHtml(c.title)}</div>
+        <div class="convo-item-meta">${date}${preview ? " · " + escHtml(preview) : ""}</div>
+      </div>
+      <button class="convo-delete" onclick="event.stopPropagation();confirmDeleteConvo('${c.id}')" title="Delete">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/>
+        </svg>
+      </button>
+    </div>`;
+  }).join("");
+}
+
+function confirmDeleteConvo(id) {
+  if (confirm("Delete this conversation?")) {
+    deleteConvo(id);
+    renderMessages();
+    updateTitle();
+    renderSidebar();
+  }
+}
+
+// ─────────────────────────────────────────────
+// SIDEBAR
+// ─────────────────────────────────────────────
+
+function toggleSidebar() {
+  document.getElementById("sidebar").classList.toggle("open");
+  document.getElementById("sidebar-overlay").classList.toggle("open");
+}
+function closeSidebar() {
+  document.getElementById("sidebar").classList.remove("open");
+  document.getElementById("sidebar-overlay").classList.remove("open");
+}
+
+// ─────────────────────────────────────────────
+// SETTINGS SHEET
+// ─────────────────────────────────────────────
+
+function openSettings() {
+  renderSettingsBody();
+  document.getElementById("settings-overlay").classList.add("open");
+}
+function closeSettings() {
+  document.getElementById("settings-overlay").classList.remove("open");
+  updateModelPill();
+}
+function closeSettingsIfOutside(e) {
+  if (e.target === document.getElementById("settings-overlay")) closeSettings();
+}
+
+function renderSettingsBody() {
+  const profiles = getProfiles();
+  const activeId = getActiveProfileId();
+
+  let html = `<div class="section-label">Active Profile</div>`;
+  if (profiles.length === 0) {
+    html += `<div style="color:var(--text3);font-size:14px;padding:8px 4px 12px">No profiles yet. Add one below.</div>`;
+  } else {
+    html += `<div class="card"><div class="row">
+      <span class="row-label">Profile</span>
+      <select onchange="setActiveProfileId(this.value);renderSettingsBody();updateModelPill()">
+        ${profiles.map(p => `<option value="${p.id}" ${p.id === activeId ? "selected" : ""}>${escHtml(p.name)}</option>`).join("")}
+      </select>
+    </div></div>`;
+  }
+
+  html += `<div class="section-label">Profiles</div>`;
+  profiles.forEach(p => {
+    const prov = PROVIDERS[p.provider];
+    html += `<div class="profile-card">
+      <div class="profile-card-header">
+        <div>
+          <div class="profile-name">${escHtml(p.name)}</div>
+          <div class="profile-detail">${prov ? prov.label : p.provider} · ${escHtml(p.model)}</div>
+          <div class="profile-detail">Key: <span>${p.apiKey ? "sk-···" + p.apiKey.slice(-4) : "not set"}</span></div>
+        </div>
+        <div class="profile-actions">
+          <button class="icon-btn" onclick="editProfile('${p.id}')" title="Edit">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+            </svg>
+          </button>
+          <button class="icon-btn" onclick="deleteProfile('${p.id}')" title="Delete" style="color:var(--danger)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>`;
+  });
+
+  html += `<button class="add-profile-btn" onclick="addProfile()">+ Add Profile</button>`;
+
+  html += `<div class="section-label">Data</div>`;
+  html += `<button class="action-btn" onclick="triggerImport();closeSettings()">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+    </svg>
+    Import ChatGPT JSON
+  </button>`;
+  html += `<button class="action-btn" onclick="exportData()">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+    </svg>
+    Export All Chats
+  </button>`;
+  html += `<button class="action-btn danger" onclick="clearAllData()">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+    </svg>
+    Clear All Data
+  </button>`;
+
+  html += `<div style="height:16px"></div>`;
+  document.getElementById("settings-body").innerHTML = html;
+}
+
+// ─────────────────────────────────────────────
+// PROFILES CRUD
+// ─────────────────────────────────────────────
+
+function addProfile() {
+  openModal("Add Profile", profileForm(null), () => {
+    const f = readProfileForm();
+    if (!f.name) { toast("Name required"); return false; }
+    const profiles = getProfiles();
+    profiles.push({ id: uid(), ...f });
+    setProfiles(profiles);
+    if (profiles.length === 1) setActiveProfileId(profiles[0].id);
+    renderSettingsBody();
+    updateModelPill();
+    return true;
+  });
+}
+
+function editProfile(id) {
+  const p = getProfiles().find(x => x.id === id);
+  if (!p) return;
+  openModal("Edit Profile", profileForm(p), () => {
+    const f = readProfileForm();
+    if (!f.name) { toast("Name required"); return false; }
+    const profiles = getProfiles().map(x => x.id === id ? { ...x, ...f } : x);
+    setProfiles(profiles);
+    renderSettingsBody();
+    updateModelPill();
+    return true;
+  });
+}
+
+function deleteProfile(id) {
+  if (!confirm("Delete this profile?")) return;
+  const profiles = getProfiles().filter(p => p.id !== id);
+  setProfiles(profiles);
+  if (getActiveProfileId() === id) {
+    setActiveProfileId(profiles.length ? profiles[0].id : null);
+  }
+  renderSettingsBody();
+  updateModelPill();
+}
+
+function profileForm(p) {
+  const provider = p ? p.provider : "anthropic";
+  const models = PROVIDERS[provider] ? PROVIDERS[provider].models : [];
+  return `
+    <div class="modal-field"><label>Name</label>
+      <input type="text" id="pf-name" placeholder="e.g. My Claude" value="${p ? escHtml(p.name) : ""}">
+    </div>
+    <div class="modal-field"><label>Provider</label>
+      <select id="pf-provider" onchange="updateModelOptions(this.value)">
+        ${Object.entries(PROVIDERS).map(([k,v]) => `<option value="${k}" ${provider===k?"selected":""}>${v.label}</option>`).join("")}
+      </select>
+    </div>
+    <div class="modal-field"><label>Model</label>
+      <select id="pf-model">
+        ${models.map(m => `<option value="${m}" ${p && p.model===m?"selected":""}>${m}</option>`).join("")}
+      </select>
+    </div>
+    <div class="modal-field"><label>API Key</label>
+      <input type="password" id="pf-key" placeholder="Paste your API key" value="${p ? escHtml(p.apiKey) : ""}">
+    </div>
+    <div class="modal-field"><label>System Prompt (optional)</label>
+      <textarea id="pf-system" placeholder="You are a helpful assistant.">${p ? escHtml(p.systemPrompt||"") : ""}</textarea>
+
+```
+</div>`;
+```
+
+}
+
+function updateModelOptions(provider) {
+const models = PROVIDERS[provider] ? PROVIDERS[provider].models : [];
+document.getElementById(“pf-model”).innerHTML = models.map(m => `<option value="${m}">${m}</option>`).join(””);
+}
+
+function readProfileForm() {
+return {
+name: document.getElementById(“pf-name”).value.trim(),
+provider: document.getElementById(“pf-provider”).value,
+model: document.getElementById(“pf-model”).value,
+apiKey: document.getElementById(“pf-key”).value.trim(),
+systemPrompt: document.getElementById(“pf-system”).value.trim(),
+};
+}
+
+// ─────────────────────────────────────────────
+// MODAL
+// ─────────────────────────────────────────────
+
+function openModal(title, bodyHtml, onSave) {
+document.getElementById(“modal-title”).textContent = title;
+document.getElementById(“modal-body”).innerHTML = bodyHtml;
+modalSaveFn = onSave;
+document.getElementById(“modal-overlay”).classList.add(“open”);
+}
+function closeModal() {
+document.getElementById(“modal-overlay”).classList.remove(“open”);
+modalSaveFn = null;
+}
+function closeModalIfOutside(e) {
+if (e.target === document.getElementById(“modal-overlay”)) closeModal();
+}
+function saveModal() {
+if (modalSaveFn && modalSaveFn() !== false) closeModal();
+}
+
+// ─────────────────────────────────────────────
+// CHATGPT IMPORT
+// ─────────────────────────────────────────────
+
+function triggerImport() {
+document.getElementById(“import-input”).click();
+}
+
+function importChatGPT(event) {
+const file = event.target.files[0];
+if (!file) return;
+const reader = new FileReader();
+reader.onload = (e) => {
+try {
+const raw = JSON.parse(e.target.result);
+if (!Array.isArray(raw)) throw new Error(“Expected an array at root”);
+let count = 0;
+raw.forEach(convo => {
+const title = convo.title || “Imported Chat”;
+const mapping = convo.mapping;
+if (!mapping) return;
+
+```
+    const nodeMap = {};
+    Object.entries(mapping).forEach(([id, node]) => {
+      const msg = node.message;
+      const role = msg && msg.author && msg.author.role;
+      const parts = msg && msg.content && msg.content.parts;
+      const text = Array.isArray(parts) ? parts.filter(p => typeof p === "string").join("") : "";
+      nodeMap[id] = { parentId: node.parent || null, role: role || "", content: text };
+    });
+
+    const roots = Object.keys(nodeMap).filter(id => !nodeMap[id].parentId || nodeMap[id].parentId === "client");
+
+    function childOf(id) {
+      return Object.keys(nodeMap).find(k => nodeMap[k].parentId === id);
+    }
+
+    const messages = [];
+    let current = roots[0];
+    const visited = new Set();
+    while (current && !visited.has(current)) {
+      visited.add(current);
+      const n = nodeMap[current];
+      if ((n.role === "user" || n.role === "assistant") && n.content.trim()) {
+        messages.push({ role: n.role, content: n.content, ts: Date.now() });
+      }
+      current = childOf(current);
+    }
+
+    if (messages.length > 0) {
+      const c = { id: uid(), title, profileId: getActiveProfileId(), messages, createdAt: Date.now(), updatedAt: Date.now() };
+      saveConvo(c);
+      count++;
+    }
+  });
+  toast("Imported " + count + " conversations");
+  renderSidebar();
+  event.target.value = "";
+} catch (err) {
+  toast("Import failed: " + err.message);
+  event.target.value = "";
+}
+```
+
+};
+reader.readAsText(file);
+}
+
+// ─────────────────────────────────────────────
+// EXPORT
+// ─────────────────────────────────────────────
+
+function exportData() {
+const data = { conversations: getConversations(), exportedAt: new Date().toISOString() };
+const blob = new Blob([JSON.stringify(data, null, 2)], { type: “application/json” });
+const url = URL.createObjectURL(blob);
+const a = document.createElement(“a”);
+a.href = url; a.download = “chat-export.json”; a.click();
+URL.revokeObjectURL(url);
+toast(“Export saved”);
+}
+
+function clearAllData() {
+if (!confirm(“Delete ALL conversations and profiles? This cannot be undone.”)) return;
+localStorage.clear();
+location.reload();
+}
+
+// ─────────────────────────────────────────────
+// TOAST
+// ─────────────────────────────────────────────
+
+let toastTimer;
+function toast(msg) {
+const el = document.getElementById(“toast”);
+el.textContent = msg;
+el.classList.add(“show”);
+clearTimeout(toastTimer);
+toastTimer = setTimeout(() => el.classList.remove(“show”), 2600);
+}
+
+// ─────────────────────────────────────────────
+// UTILS
+// ─────────────────────────────────────────────
+
+function escHtml(s) {
+return String(s||””).replace(/&/g,”&”).replace(/</g,”<”).replace(/>/g,”>”).replace(/”/g,”"”);
+}
+
+// ─────────────────────────────────────────────
+// INIT
+// ─────────────────────────────────────────────
+
+function init() {
+renderSidebar();
+renderMessages();
+updateTitle();
+updateModelPill();
+
+// Auto-open settings if no profiles
+if (getProfiles().length === 0) {
+setTimeout(openSettings, 400);
+}
+}
+
+init();
+</script>
+
+</body>
+</html>
